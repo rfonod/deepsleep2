@@ -1,15 +1,15 @@
 ![DeepSleep 2.0: sleep arousal segmentation from full-night polysomnography](https://raw.githubusercontent.com/rfonod/deepsleep2/main/assets/deepsleep2_banner.png)
 
-[![GitHub Release](https://img.shields.io/github/v/release/rfonod/deepsleep2?include_prereleases)](https://github.com/rfonod/deepsleep2/releases) [![License](https://img.shields.io/github/license/rfonod/deepsleep2)](https://github.com/rfonod/deepsleep2/blob/main/LICENSE) [![GitHub Issues](https://img.shields.io/github/issues/rfonod/deepsleep2)](https://github.com/rfonod/deepsleep2/issues) [![Python](https://img.shields.io/badge/python-3.8%2B-blue)](https://www.python.org/) [![PyTorch](https://img.shields.io/badge/PyTorch-1.9%2B-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/) [![Open Access](https://img.shields.io/badge/Journal-10.3390%2Fai3010010-blue)](https://doi.org/10.3390/ai3010010) [![Archived Code](https://img.shields.io/badge/Zenodo-Software%20Archive-blue)](https://doi.org/10.5281/zenodo.13964321)
+[![GitHub Release](https://img.shields.io/github/v/release/rfonod/deepsleep2?include_prereleases)](https://github.com/rfonod/deepsleep2/releases) [![License](https://img.shields.io/github/license/rfonod/deepsleep2)](https://github.com/rfonod/deepsleep2/blob/main/LICENSE) [![GitHub Issues](https://img.shields.io/github/issues/rfonod/deepsleep2)](https://github.com/rfonod/deepsleep2/issues) [![Python](https://img.shields.io/badge/python-3.8%2B-blue)](https://www.python.org/) [![PyTorch](https://img.shields.io/badge/PyTorch-1.9%2B-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/) [![Open Access](https://img.shields.io/badge/Journal-10.3390%2Fai3010010-blue)](https://doi.org/10.3390/ai3010010) [![Model Weights](https://img.shields.io/badge/🤗%20Model-rfonod%2Fdeepsleep2-yellow)](https://huggingface.co/rfonod/deepsleep2) [![Archived Code](https://img.shields.io/badge/Zenodo-Software%20Archive-blue)](https://doi.org/10.5281/zenodo.13964321)
 
 **DeepSleep 2.0** is a compact, [U-Net](https://arxiv.org/abs/1505.04597)-inspired **1D fully convolutional network** that segments non-apnea **sleep arousals** from full-length, multi-channel **polysomnographic (PSG)** recordings at native **5-millisecond resolution**. With only **740,551 trainable parameters**, it is a lightweight successor to [DeepSleep](https://www.nature.com/articles/s42003-020-01542-8), the network that achieved the highest unofficial score in the [2018 PhysioNet/CinC Challenge](https://physionet.org/content/challenge-2018/1.0.0/), reaching comparable accuracy at a fraction of the depth, memory, and compute. Full details are in the open-access paper published in *[AI](https://doi.org/10.3390/ai3010010)* (MDPI, 2022).
 
-![A 300-second, 13-channel PSG window with target vs. predicted sleep arousals](assets/sample_300s_example_animation.gif)
+![Animated 300-second, 13-channel PSG window with the predicted arousal probability and the scored arousal](assets/sample_300s_example_animation.gif)
 
-🎬 A 300-second window of a 13-channel PSG recording with the model's predicted arousal probability (red) overlaid on the ground-truth labels (black).
+🎬 A 300-second window of a 13-channel PSG recording with the model's predicted arousal probability (red) and the scored label (white). Hatched regions were not scored and are excluded from the loss and the metrics.
 
 > [!NOTE]
-> Training (or re-scoring) requires the ~135 GB PhysioNet/CinC 2018 Challenge `training` folder. See [`data/README.md`](data/README.md) for download instructions. The repository ships with pretrained checkpoints and cached test scores, so you can reproduce the results table below **without the dataset and without a GPU**.
+> Training (or re-scoring) requires the ~135 GB PhysioNet/CinC 2018 Challenge `training` folder. See [`data/README.md`](data/README.md) for download instructions. The pretrained checkpoints are downloaded from [Hugging Face](https://huggingface.co/rfonod/deepsleep2) on first use and the test scores are cached in this repository, so you can reproduce the results table below **without the dataset and without a GPU**.
 
 ## Overview
 
@@ -29,12 +29,12 @@ Sleep arousals are brief intrusions of wakefulness that fragment sleep. Detectin
 
 ![DeepSleep 2.0 network architecture](assets/Unet.png)
 
-🔍 The DeepSleep 2.0 architecture: a 1D U-Net with a five-level encoder/decoder and skip connections.
+🔍 The DeepSleep 2.0 architecture: a 1D U-Net with a five-level encoder/decoder and skip connections, shown as configured for the pretrained models (`LINEAR = true`).
 
 The network ([`architectures/architecture_v1.py`](architectures/architecture_v1.py)) is a 1D adaptation of the classic 2D U-Net:
 
 - **Building block (`DoubleConv`)**: two `Conv1d` layers (kernel size 7, padding 3, no bias), each followed by `BatchNorm1d` and `ReLU`.
-- **Encoder**: an input conv (13 → 15 channels) followed by four `Down` blocks (`MaxPool1d` → `DoubleConv`) that progressively widen the representation (15 → 30 → 60 → 120 → 240) while pooling by 4, 8, 16, and 32.
+- **Encoder**: an input conv (13 → 15 channels) followed by four `Down` blocks (`MaxPool1d` → `DoubleConv`) that progressively widen the representation (15 → 30 → 60 → 120 → 120) while pooling by 4, 8, 16, and 32. With transposed convolutions (`LINEAR = false`), the bottleneck has 240 channels and the network about 2.26 M parameters.
 - **Decoder**: four symmetric `Up` blocks that upsample (linear interpolation by default, or transposed convolution), concatenate the corresponding encoder skip connection, and apply a `DoubleConv`.
 - **Output head (`OutConv`)**: a 1×1 `Conv1d` to a single channel; a `Sigmoid` is applied only at scoring time (training uses raw logits with a numerically stable BCE-with-logits loss).
 - **Initialization**: Xavier-uniform on all convolutional weights with ReLU gain.
@@ -102,7 +102,15 @@ The best configuration (`model_2`) reaches **0.4504 AUPRC / 0.9012 AUROC**, clos
 
 ## Pretrained Models
 
-Four trained configurations ship under [`models/`](models). Each folder contains the `hyperparameters.txt` config, per-epoch `my_checkpoint_<n>.pth.tar` checkpoints (the latest one also stores the full training/validation loss history), the `records.csv` train/validation/test split, and cached `test_loss_<epoch>` / `test_score_<epoch>` pickles for the best epoch.
+Four trained configurations are available under [`models/`](models). Each folder contains the `hyperparameters.txt` config, the `records.csv` train/validation/test split, and cached `test_loss_<epoch>` / `test_score_<epoch>` pickles for the best epoch.
+
+The checkpoints are hosted on Hugging Face at [`rfonod/deepsleep2`](https://huggingface.co/rfonod/deepsleep2), one `my_checkpoint_<epoch>.pth.tar` per training epoch (the latest one stores the full training/validation loss history). In evaluation mode, the notebook downloads the best and the latest checkpoint of the selected model (about 18 MB) when its folder has none. To get all epochs of a model (180 to 260 MB), run:
+
+```bash
+hf download rfonod/deepsleep2 --revision v1.2.0 --include "model_2/*.pth.tar" --local-dir models
+```
+
+In the legacy environment, use `huggingface-cli download` instead of `hf download`.
 
 | Config | Z-norm | Augmentations | Best epoch | AUPRC | AUROC |
 |--------|:------:|---------------|:----------:|:-----:|:-----:|
@@ -123,7 +131,7 @@ python -m venv .venv && source .venv/bin/activate   # or use conda
 pip install -r requirements.txt
 ```
 
-The clone is about 0.9 GB because the per-epoch checkpoints of all four pretrained models are part of the repository. A CUDA-capable GPU is strongly recommended for training (inference also runs on CPU). Install a [CUDA-enabled PyTorch build](https://pytorch.org/get-started/locally/) to use the GPU.
+Up to v1.1.0 the checkpoints were part of the repository, so a full clone still downloads about 0.8 GB of history. Add `--depth 1` to `git clone` to skip it. A CUDA-capable GPU is strongly recommended for training (inference also runs on CPU). Install a [CUDA-enabled PyTorch build](https://pytorch.org/get-started/locally/) to use the GPU.
 
 <details>
 <summary><b>🕰️ Reproduce the exact paper environment</b></summary>
@@ -150,18 +158,18 @@ LOAD_CHECKPOINT = False      # training only: resume from the latest checkpoint
 
 ### Evaluate a pretrained model (no dataset, no GPU needed)
 
-Set `TRAIN_MODE = False` and run all cells. The notebook loads the latest checkpoint of the selected model, uses its loss history to pick the epoch with the lowest validation loss, loads that checkpoint, and prints the test loss and gross AUROC / AUPRC. The shipped models have cached test scores, so this reproduces the results table above in seconds. If the cache is missing (or you delete it), the test set is scored from scratch, which requires the dataset.
+Set `TRAIN_MODE = False` and run all cells. The notebook downloads the checkpoints of the selected model if needed, loads the latest one, uses its loss history to pick the epoch with the lowest validation loss, loads that checkpoint, and prints the test loss and gross AUROC / AUPRC. The pretrained models have cached test scores, so this reproduces the results table above in seconds. If the cache is missing (or you delete it), the test set is scored from scratch, which requires the dataset.
 
 ### Train a model
 
 1. Download the PhysioNet `training` folder into `data/training` (see [`data/README.md`](data/README.md)).
 2. Set `TRAIN_MODE = True` and run all cells. The notebook will:
    - build `RECORDS.txt` manifests and preprocess/cache every recording to `.h5py` (once; later runs reuse the cache);
-   - split the records 60% train / 15% validation / 25% test. If the model folder already holds a `records.csv`, that split is reused, so retraining a shipped model uses exactly the paper's split; delete `records.csv` to draw a new one;
+   - split the records 60% train / 15% validation / 25% test. If the model folder already holds a `records.csv`, that split is reused, so retraining a pretrained model uses exactly the paper's split; delete `records.csv` to draw a new one;
    - train with on-the-fly augmentations and early stopping, saving `my_checkpoint_<epoch>.pth.tar` after every epoch;
    - score the best (lowest validation loss) checkpoint on the test set with the official scorer and cache the result.
 
-Training from scratch overwrites the checkpoints in the model folder. To continue an interrupted run instead, set `LOAD_CHECKPOINT = True`. Without a CUDA GPU the notebook falls back to the CPU, which is fine for evaluation but impractically slow for training.
+Training from scratch overwrites the checkpoints and cached test results in the model folder. To continue an interrupted run instead, set `LOAD_CHECKPOINT = True`. Without a CUDA GPU the notebook falls back to the CPU, which is fine for evaluation but impractically slow for training.
 
 ### Custom configurations
 
@@ -189,9 +197,9 @@ deepsleep2/
 ├── dataset.py                 # CustomDataset reading the cached records
 ├── transforms.py              # training augmentations (MagScale, RandShuffle, ...)
 ├── losses.py                  # masked BCE / BCE-with-logits losses
-├── utils.py                   # PSG I/O, padding, Z-normalization, .h5py caching
+├── utils.py                   # PSG I/O, padding, Z-normalization, caching, checkpoint download
 ├── score2018.py               # official PhysioNet 2018 AUPRC/AUROC scorer
-├── models/                    # 4 pretrained configs + checkpoints + results
+├── models/                    # 4 pretrained configs + results (checkpoints on Hugging Face)
 ├── data/                      # dataset download scripts (data itself not shipped)
 ├── assets/                    # figures used in this README and the paper
 ├── requirements.txt           # modern dependencies (Python 3.8+, PyTorch 2+)
