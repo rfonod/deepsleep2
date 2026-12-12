@@ -147,6 +147,9 @@ dmypy.json
 .DS_Store
 **/.DS_Store
 
+# Model checkpoints (hosted at https://huggingface.co/rfonod/deepsleep2)
+*.pth.tar
+
 # Dataset related
 *.mat
 *.hea

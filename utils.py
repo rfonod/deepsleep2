@@ -109,6 +109,7 @@ def get_record(file_path, channels, file_format = 1):
         raise ValueError('Unknown file_format: ' + repr(file_format))
 
     return recording, arousal
+
 def latest_checkpoint(model_path):
     """Return the path of the highest-numbered `my_checkpoint_<epoch>.pth.tar` in
     `model_path`, or None if the folder holds no checkpoint."""
@@ -119,3 +120,41 @@ def latest_checkpoint(model_path):
     if not epochs:
         return None
     return os.path.join(model_path, 'my_checkpoint_' + str(max(epochs)) + '.pth.tar')
+
+# Pretrained checkpoints live on the Hugging Face Hub, pinned to a tag of the model repository.
+PRETRAINED_REPO_ID  = 'rfonod/deepsleep2'
+PRETRAINED_REVISION = 'v1.2.0'
+# (best epoch, i.e. lowest validation loss; latest epoch, which stores the full loss history)
+PRETRAINED_EPOCHS   = {'model_0': (20, 27), 'model_1': (12, 19), 'model_2': (21, 28), 'model_3': (18, 25)}
+
+def download_pretrained(model_name, model_path):
+    """Download the best and the latest checkpoint of a pretrained model from the Hugging
+    Face Hub into `model_path`. Does nothing if the folder already holds a checkpoint or if
+    `model_name` is not one of the pretrained models."""
+    if model_name not in PRETRAINED_EPOCHS or latest_checkpoint(model_path) is not None:
+        return
+
+    import shutil
+    from huggingface_hub import hf_hub_download
+
+    print('Downloading the pretrained checkpoints of', model_name, 'from', \
+          'https://huggingface.co/' + PRETRAINED_REPO_ID)
+    # complete both files under temporary names first, so that an interrupted download or copy
+    # is never mistaken for a usable checkpoint
+    cached = [hf_hub_download(PRETRAINED_REPO_ID, revision = PRETRAINED_REVISION, \
+                              filename = model_name + '/my_checkpoint_' + str(epoch) + '.pth.tar')
+              for epoch in PRETRAINED_EPOCHS[model_name]]
+    targets = [os.path.join(model_path, os.path.basename(path)) for path in cached]
+    for path, target in zip(cached, targets):
+        shutil.copyfile(path, target + '.tmp')
+    for target in targets:
+        os.replace(target + '.tmp', target)
+
+def load_checkpoint(path, device):
+    """Load a checkpoint dictionary onto `device`, on both old and new PyTorch versions."""
+    import inspect
+    import torch
+
+    # PyTorch >= 2.6 defaults to weights_only = True; PyTorch < 1.13 does not know the argument
+    kwargs = {'weights_only': False} if 'weights_only' in inspect.signature(torch.load).parameters else {}
+    return torch.load(path, map_location = torch.device(device), **kwargs)

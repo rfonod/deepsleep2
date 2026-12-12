@@ -16,5 +16,8 @@ tqdm>=4.64
 # Model summary (maintained replacement for torchsummary)
 torchinfo>=1.8
 
+# Pretrained checkpoint download
+huggingface_hub>=0.34
+
 # Notebook interface
 jupyter>=1.0
