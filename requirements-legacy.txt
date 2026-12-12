@@ -17,6 +17,7 @@ decorator==5.0.9
 defusedxml==0.7.1
 entrypoints==0.3
 h5py==3.2.1
+huggingface-hub==0.23.5  # added in v1.2.0 to download the pretrained checkpoints
 ipykernel==5.5.5
 ipython==7.24.1
 ipython-genutils==0.2.0
